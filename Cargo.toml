@@ -12,7 +12,7 @@ rust-version = "1.85.0"
 # bitcoinkernel = { path = "../rust-bitcoinkernel", version = "0.0.15" }
 bitcoinkernel = "0.3"
 addrman = { package = "bitcoin-address-book", path = "crates/address-book" }
-bitcoin = { version = "0.32.8", features = ["rand-std"] }
+bitcoin = { version = "0.32", features = ["rand-std"] }
 bitcoin_hashes = "1.2.0"
 p2p = { package = "bitcoin-p2p", path = "crates/p2p" }
 ## Log and configuration
@@ -37,6 +37,7 @@ configure_me_codegen = "0.4.0"
 tempfile = "3"
 corepc-node = { version = "0.12.0", default-features = false, features = ["30_2", "download"] }
 silentpayments = { version = "0.7", features = ["sending", "encode"] }
+phantom-node = { path = "../phantom-node" }
 
 [package.metadata.configure_me]
 spec = "config_spec.toml"

@@ -168,8 +168,18 @@ fn run(
     let mut table = AddrTable::new();
     match connect.is_empty() {
         false => {
+            println!("connect full");
             for peer in connect {
                 let record = match peer.ip() {
+                    // add record Record {
+                    //      addr: Ipv4(127.0.0.1),
+                    //      port: 38097,
+                    //      source: SourceId([147, 173, 153, 80]),
+                    //      services: ServiceFlags(1),
+                    //      failed_attempts: 0,
+                    //      last_connection: None,
+                    //      last_attempt: None
+                    // } to table
                     IpAddr::V4(ipv4) => addrman::Record::new(
                         AddrV2::Ipv4(ipv4),
                         peer.port(),
@@ -183,10 +193,12 @@ fn run(
                         &DNS_RESOLVER,
                     ),
                 };
+                println!("add record {:?} to table", record);
                 table.add(&record);
             }
         }
         true => {
+            println!("connect empty");
             table = AddrTable::load(&peers_file);
             if table.is_empty() {
                 let addresses = resolve_seeds(network);
@@ -211,6 +223,7 @@ fn run(
             }
         }
     };
+    println!("done adding remote peer to addrman");
 
     let chainman = Arc::clone(&node_state.chainman);
     let chainman_for_scan = Arc::clone(&node_state.chainman);
@@ -224,6 +237,8 @@ fn run(
     let running_block = running.clone();
     let running_scan = running.clone();
     let running_broadcast = running.clone();
+
+    println!("done adding channels");
 
     let mut peer_manager = PeerManager::new(
         Arc::clone(&addrman),
@@ -240,6 +255,8 @@ fn run(
         peer_manager.set_proxy(proxy);
     }
     peer_manager.start();
+    println!("start peer manager");
+
     let peer_writers = peer_manager.peer_writers().to_vec();
     let broadcaster = peer_manager.broadcaster();
 
@@ -268,6 +285,7 @@ fn run(
         }
         info!(target: Category::NODE, "Stopping addr processing thread.");
     });
+    println!("addr_processing_handler done");
 
     let node_state_block = Arc::clone(&node_state);
     let block_processing_handler = thread::spawn(move || {
@@ -296,6 +314,7 @@ fn run(
         }
         info!(target: Category::NODE, "Stopping block processing thread.");
     });
+    println!("block processing handle done");
 
     let fatal_scan = fatal.clone();
     let scan_processing_handler = thread::spawn(move || {
@@ -359,6 +378,7 @@ fn run(
         }
         info!(target: Category::NODE, "Stopping scan thread.");
     });
+    println!("scan processing handler done");
 
     let broadcast_thread = std::thread::spawn(move || {
         info!(target: Category::NODE, "Starting broadcast thread.");
@@ -383,6 +403,7 @@ fn run(
         }
         info!(target: Category::NODE, "Stopping broadcast thread.");
     });
+    println!("broadcast handler done");
 
     if let Ok(()) = shutdown_rx.recv() {
         info!(target: Category::NODE, "Received shutdown signal, shutting down...");
@@ -390,6 +411,8 @@ fn run(
         context.interrupt().unwrap();
         peer_manager.stop();
     }
+
+    println!("rcvd shutdown");
 
     addr_processing_handler.join().unwrap();
     block_processing_handler.join().unwrap();
@@ -623,4 +646,138 @@ fn main() {
 
     let _ = ipc_stop_tx.send(());
     ipc_thread.join().unwrap();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn setup() -> (
+        Network,
+        Option<Socks5Proxy>,
+        NodeState,
+        mpsc::Receiver<()>,
+        mpsc::Receiver<(AddrV2, Vec<AddrV2Message>)>,
+        mpsc::Receiver<bitcoinkernel::Block>,
+        mpsc::Receiver<ScanEvent>,
+        mpsc::Receiver<Transaction>,
+        Arc<Mutex<Wallet>>,
+        WalletStore,
+        PathBuf,
+        FatalShutdown,
+    ) {
+        let network = Network::Signet;
+        let proxy = None;
+
+        let (addr_tx, addr_rx) = mpsc::channel();
+        let (block_tx, block_rx) = mpsc::sync_channel(1);
+        let (shutdown_tx, shutdown_rx) = mpsc::channel();
+        let (_, broadcast_rx) = mpsc::sync_channel::<Transaction>(1);
+        let (scan_tx, scan_rx) = mpsc::channel::<ScanEvent>();
+        let fatal = FatalShutdown::new(shutdown_tx.clone());
+
+        let dir = tempfile::tempdir().unwrap();
+        let wallet_bin = dir.path().join("wallet.bin");
+
+        let dir = tempfile::tempdir().unwrap();
+        let peers_file = dir.path().join("peers_file");
+
+        let data_dir = "/tmp";
+        let blocks_dir = "/tmp";
+
+        let wallet_store = WalletStore::new(wallet_bin, network.wallet_network());
+
+        let initial_wallet = Wallet::new(wallet_store.network());
+        let wallet = Arc::new(Mutex::new(initial_wallet));
+
+        let context = create_context(
+            network.chain_type(),
+            fatal.clone(),
+            Arc::clone(&wallet),
+            scan_tx,
+        );
+
+        let chainman_builder = ChainstateManagerBuilder::new(&context, &data_dir, &blocks_dir)
+            .unwrap()
+            .worker_threads(
+                ((available_parallelism().unwrap().get() / 2) + 1)
+                    .try_into()
+                    .unwrap(),
+            );
+        let chainman = Arc::new(chainman_builder.build().unwrap());
+
+        let node_state = NodeState {
+            addr_tx,
+            chainman,
+            context: Arc::clone(&context),
+            download: Mutex::new(DownloadState::default()),
+            block_tx,
+        };
+
+        (
+            network,
+            proxy,
+            node_state,
+            shutdown_rx,
+            addr_rx,
+            block_rx,
+            scan_rx,
+            broadcast_rx,
+            wallet,
+            wallet_store,
+            peers_file,
+            fatal,
+        )
+    }
+
+    #[tokio::test]
+    async fn sends_version_message_first() {
+        let (socket, handle) = phantom_node::version_message_listener().await;
+        let connect = vec![socket];
+
+        let (
+            network,
+            proxy,
+            node_state,
+            shutdown_rx,
+            addr_rx,
+            block_rx,
+            scan_rx,
+            broadcast_rx,
+            wallet,
+            wallet_store,
+            peers_file,
+            fatal,
+        ) = setup();
+
+        let fatal_clone = fatal.clone();
+        let _ = thread::spawn(move || {
+            let _ = run(
+                network,
+                &connect,
+                proxy,
+                node_state,
+                shutdown_rx,
+                addr_rx,
+                block_rx,
+                scan_rx,
+                broadcast_rx,
+                wallet,
+                wallet_store,
+                peers_file,
+                fatal_clone,
+            );
+        });
+
+        let message = "end test";
+        fatal.trigger(
+            Category::KERNEL,
+            format!("Fatal error encountered: {}", message),
+        );
+
+        match handle.join() {
+            Ok(result) => assert!(result.is_ok()),
+            Err(_) => panic!("err"),
+        }
+    }
 }
