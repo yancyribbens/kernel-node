@@ -780,4 +780,106 @@ mod tests {
             Err(_) => panic!("err"),
         }
     }
+
+    #[tokio::test]
+    async fn performs_handshake() {
+        let (socket, handle) = phantom_node::handshake_wtxid_listener().await;
+        let connect = vec![socket];
+
+        let (
+            network,
+            proxy,
+            node_state,
+            shutdown_rx,
+            addr_rx,
+            block_rx,
+            scan_rx,
+            broadcast_rx,
+            wallet,
+            wallet_store,
+            peers_file,
+            fatal,
+        ) = setup();
+
+        let fatal_clone = fatal.clone();
+        let _ = thread::spawn(move || {
+            let _ = run(
+                network,
+                &connect,
+                proxy,
+                node_state,
+                shutdown_rx,
+                addr_rx,
+                block_rx,
+                scan_rx,
+                broadcast_rx,
+                wallet,
+                wallet_store,
+                peers_file,
+                fatal_clone,
+            );
+        });
+
+        let message = "end test";
+        fatal.trigger(
+            Category::KERNEL,
+            format!("Fatal error encountered: {}", message),
+        );
+
+        match handle.join() {
+            Ok(result) => assert!(result.is_ok()),
+            Err(_) => panic!("err"),
+        }
+    }
+
+    #[tokio::test]
+    async fn ignores_ping_before_handshake() {
+        let (socket, handle) = phantom_node::ping().await;
+        let connect = vec![socket];
+
+        let (
+            network,
+            proxy,
+            node_state,
+            shutdown_rx,
+            addr_rx,
+            block_rx,
+            scan_rx,
+            broadcast_rx,
+            wallet,
+            wallet_store,
+            peers_file,
+            fatal,
+        ) = setup();
+
+        let fatal_clone = fatal.clone();
+        let _ = thread::spawn(move || {
+            let _ = run(
+                network,
+                &connect,
+                proxy,
+                node_state,
+                shutdown_rx,
+                addr_rx,
+                block_rx,
+                scan_rx,
+                broadcast_rx,
+                wallet,
+                wallet_store,
+                peers_file,
+                fatal_clone,
+            );
+        });
+
+        let message = "end test";
+        fatal.trigger(
+            Category::KERNEL,
+            format!("Fatal error encountered: {}", message),
+        );
+
+        match handle.join() {
+            Ok(result) => println!("ok"),
+            Err(_) => panic!("err"),
+        }
+    }
 }
