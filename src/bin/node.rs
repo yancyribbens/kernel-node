@@ -682,8 +682,8 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let peers_file = dir.path().join("peers_file");
 
-        let data_dir = "/tmp";
-        let blocks_dir = "/tmp";
+        let data_dir = dir.path().to_str().unwrap();
+        let blocks_dir = dir.path().to_str().unwrap();
 
         let wallet_store = WalletStore::new(wallet_bin, network.wallet_network());
 
@@ -834,7 +834,7 @@ mod tests {
 
     #[tokio::test]
     async fn ignores_ping_before_handshake() {
-        let (socket, handle) = phantom_node::ping().await;
+        let (socket, handle) = phantom_node::ping_before_sending_version().await;
         let connect = vec![socket];
 
         let (
