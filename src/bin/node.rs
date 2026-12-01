@@ -168,18 +168,8 @@ fn run(
     let mut table = AddrTable::new();
     match connect.is_empty() {
         false => {
-            println!("connect full");
             for peer in connect {
                 let record = match peer.ip() {
-                    // add record Record {
-                    //      addr: Ipv4(127.0.0.1),
-                    //      port: 38097,
-                    //      source: SourceId([147, 173, 153, 80]),
-                    //      services: ServiceFlags(1),
-                    //      failed_attempts: 0,
-                    //      last_connection: None,
-                    //      last_attempt: None
-                    // } to table
                     IpAddr::V4(ipv4) => addrman::Record::new(
                         AddrV2::Ipv4(ipv4),
                         peer.port(),
@@ -193,12 +183,10 @@ fn run(
                         &DNS_RESOLVER,
                     ),
                 };
-                println!("add record {:?} to table", record);
                 table.add(&record);
             }
         }
         true => {
-            println!("connect empty");
             table = AddrTable::load(&peers_file);
             if table.is_empty() {
                 let addresses = resolve_seeds(network);
@@ -223,7 +211,6 @@ fn run(
             }
         }
     };
-    println!("done adding remote peer to addrman");
 
     let chainman = Arc::clone(&node_state.chainman);
     let chainman_for_scan = Arc::clone(&node_state.chainman);
@@ -237,8 +224,6 @@ fn run(
     let running_block = running.clone();
     let running_scan = running.clone();
     let running_broadcast = running.clone();
-
-    println!("done adding channels");
 
     let mut peer_manager = PeerManager::new(
         Arc::clone(&addrman),
@@ -255,7 +240,6 @@ fn run(
         peer_manager.set_proxy(proxy);
     }
     peer_manager.start();
-    println!("start peer manager");
 
     let peer_writers = peer_manager.peer_writers().to_vec();
     let broadcaster = peer_manager.broadcaster();
@@ -285,7 +269,6 @@ fn run(
         }
         info!(target: Category::NODE, "Stopping addr processing thread.");
     });
-    println!("addr_processing_handler done");
 
     let node_state_block = Arc::clone(&node_state);
     let block_processing_handler = thread::spawn(move || {
@@ -314,7 +297,6 @@ fn run(
         }
         info!(target: Category::NODE, "Stopping block processing thread.");
     });
-    println!("block processing handle done");
 
     let fatal_scan = fatal.clone();
     let scan_processing_handler = thread::spawn(move || {
@@ -378,7 +360,6 @@ fn run(
         }
         info!(target: Category::NODE, "Stopping scan thread.");
     });
-    println!("scan processing handler done");
 
     let broadcast_thread = std::thread::spawn(move || {
         info!(target: Category::NODE, "Starting broadcast thread.");
@@ -403,7 +384,6 @@ fn run(
         }
         info!(target: Category::NODE, "Stopping broadcast thread.");
     });
-    println!("broadcast handler done");
 
     if let Ok(()) = shutdown_rx.recv() {
         info!(target: Category::NODE, "Received shutdown signal, shutting down...");
@@ -411,8 +391,6 @@ fn run(
         context.interrupt().unwrap();
         peer_manager.stop();
     }
-
-    println!("rcvd shutdown");
 
     addr_processing_handler.join().unwrap();
     block_processing_handler.join().unwrap();
@@ -651,6 +629,7 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    static LOCK: Mutex<()> = Mutex::new(());
 
     fn setup() -> (
         Network,
@@ -730,9 +709,11 @@ mod tests {
         )
     }
 
-    #[tokio::test]
-    async fn sends_version_message_first() {
-        let (socket, handle) = phantom_node::version_message_listener().await;
+    #[test]
+    fn sends_version_message_first() {
+        let _guard = LOCK.lock().unwrap();
+        let (socket, handle) = phantom_node::version_message_listener();
+
         let connect = vec![socket];
 
         let (
@@ -781,9 +762,11 @@ mod tests {
         }
     }
 
-    #[tokio::test]
-    async fn performs_handshake() {
-        let (socket, handle) = phantom_node::handshake_wtxid_listener().await;
+    #[test]
+    fn performs_handshake() {
+        let _guard = LOCK.lock().unwrap();
+        let (socket, handle) = phantom_node::handshake_wtxid_listener();
+
         let connect = vec![socket];
 
         let (
@@ -800,6 +783,7 @@ mod tests {
             peers_file,
             fatal,
         ) = setup();
+
 
         let fatal_clone = fatal.clone();
         let _ = thread::spawn(move || {
@@ -832,9 +816,10 @@ mod tests {
         }
     }
 
-    #[tokio::test]
-    async fn ignores_ping_before_handshake() {
-        let (socket, handle) = phantom_node::ping_before_sending_version().await;
+    #[test]
+    fn ignores_ping_before_handshake() {
+        let _guard = LOCK.lock().unwrap();
+        let (socket, handle) = phantom_node::ping_before_sending_version();
         let connect = vec![socket];
 
         let (
