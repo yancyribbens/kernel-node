@@ -915,9 +915,9 @@ mod tests {
     }
 
     #[test]
-    fn ignores_block_request_before_handshake() {
+    fn ignores_header_request_before_handshake() {
         let _guard = LOCK.lock().unwrap();
-        let (socket, handle) = phantom_node::block_request_before_sending_version();
+        let (socket, handle) = phantom_node::header_request_before_sending_version();
         let connect = vec![socket];
 
         let (
@@ -967,6 +967,55 @@ mod tests {
     fn ignores_inv_request_before_handshake() {
         let _guard = LOCK.lock().unwrap();
         let (socket, handle) = phantom_node::inv_request_before_sending_version();
+        let connect = vec![socket];
+
+        let (
+            network,
+            proxy,
+            node_state,
+            shutdown_rx,
+            addr_rx,
+            block_rx,
+            scan_rx,
+            broadcast_rx,
+            wallet,
+            wallet_store,
+            peers_file,
+            fatal,
+        ) = setup();
+
+        let fatal_clone = fatal.clone();
+        let _ = thread::spawn(move || {
+            let _ = run(
+                network,
+                &connect,
+                proxy,
+                node_state,
+                shutdown_rx,
+                addr_rx,
+                block_rx,
+                scan_rx,
+                broadcast_rx,
+                wallet,
+                wallet_store,
+                peers_file,
+                fatal_clone,
+            );
+        });
+
+        let message = "end test";
+        fatal.trigger(
+            Category::KERNEL,
+            format!("Fatal error encountered: {}", message),
+        );
+
+        assert!(handle.join().is_ok());
+    }
+
+    #[test]
+    fn ignores_block_request_before_handshake() {
+        let _guard = LOCK.lock().unwrap();
+        let (socket, handle) = phantom_node::block_request_before_sending_version();
         let connect = vec![socket];
 
         let (
