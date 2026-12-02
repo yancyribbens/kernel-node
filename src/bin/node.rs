@@ -864,4 +864,53 @@ mod tests {
 
         assert!(handle.join().is_ok());
     }
+
+    #[test]
+    fn ignores_verack_before_handshake() {
+        let _guard = LOCK.lock().unwrap();
+        let (socket, handle) = phantom_node::verack_before_sending_version();
+        let connect = vec![socket];
+
+        let (
+            network,
+            proxy,
+            node_state,
+            shutdown_rx,
+            addr_rx,
+            block_rx,
+            scan_rx,
+            broadcast_rx,
+            wallet,
+            wallet_store,
+            peers_file,
+            fatal,
+        ) = setup();
+
+        let fatal_clone = fatal.clone();
+        let _ = thread::spawn(move || {
+            let _ = run(
+                network,
+                &connect,
+                proxy,
+                node_state,
+                shutdown_rx,
+                addr_rx,
+                block_rx,
+                scan_rx,
+                broadcast_rx,
+                wallet,
+                wallet_store,
+                peers_file,
+                fatal_clone,
+            );
+        });
+
+        let message = "end test";
+        fatal.trigger(
+            Category::KERNEL,
+            format!("Fatal error encountered: {}", message),
+        );
+
+        assert!(handle.join().is_ok());
+    }
 }
