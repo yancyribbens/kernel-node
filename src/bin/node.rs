@@ -629,7 +629,6 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
-    static LOCK: Mutex<()> = Mutex::new(());
 
     fn setup() -> (
         Network,
@@ -711,9 +710,7 @@ mod tests {
 
     #[test]
     fn sends_version_message_first() {
-        let _guard = LOCK.lock().unwrap();
         let (socket, handle) = phantom_node::version_message_listener();
-
         let connect = vec![socket];
 
         let (
@@ -764,9 +761,7 @@ mod tests {
 
     #[test]
     fn performs_handshake() {
-        let _guard = LOCK.lock().unwrap();
         let (socket, handle) = phantom_node::handshake_wtxid_listener();
-
         let connect = vec![socket];
 
         let (
@@ -810,15 +805,11 @@ mod tests {
             format!("Fatal error encountered: {}", message),
         );
 
-        match handle.join() {
-            Ok(result) => assert!(result.is_ok()),
-            Err(_) => panic!("err"),
-        }
+        assert!(handle.join().is_ok());
     }
 
     #[test]
     fn ignores_ping_before_handshake() {
-        let _guard = LOCK.lock().unwrap();
         let (socket, handle) = phantom_node::ping_before_sending_version();
         let connect = vec![socket];
 
@@ -867,7 +858,6 @@ mod tests {
 
     #[test]
     fn ignores_verack_before_handshake() {
-        let _guard = LOCK.lock().unwrap();
         let (socket, handle) = phantom_node::verack_before_sending_version();
         let connect = vec![socket];
 
@@ -916,7 +906,6 @@ mod tests {
 
     #[test]
     fn ignores_header_request_before_handshake() {
-        let _guard = LOCK.lock().unwrap();
         let (socket, handle) = phantom_node::header_request_before_sending_version();
         let connect = vec![socket];
 
@@ -965,7 +954,6 @@ mod tests {
 
     #[test]
     fn ignores_inv_request_before_handshake() {
-        let _guard = LOCK.lock().unwrap();
         let (socket, handle) = phantom_node::inv_request_before_sending_version();
         let connect = vec![socket];
 
@@ -1014,7 +1002,6 @@ mod tests {
 
     #[test]
     fn ignores_block_request_before_handshake() {
-        let _guard = LOCK.lock().unwrap();
         let (socket, handle) = phantom_node::block_request_before_sending_version();
         let connect = vec![socket];
 
