@@ -753,10 +753,7 @@ mod tests {
             format!("Fatal error encountered: {}", message),
         );
 
-        match handle.join() {
-            Ok(result) => assert!(result.is_ok()),
-            Err(_) => panic!("err"),
-        }
+        assert!(handle.join().is_ok());
     }
 
     #[test]
